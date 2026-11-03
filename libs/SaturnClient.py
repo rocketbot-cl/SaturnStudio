@@ -174,73 +174,39 @@ class SaturnClient:
     def searchDataStore(self, search_type: str, search_value: str):
         try:
             url_end = f"/dataStorage/get"
-
+            
             if search_type == "id":
                 url_end += f"?id={search_value}"
             elif search_type == "name":
                 url_end += f"?name={search_value}"
             else:
                 raise Exception("Invalid search type. Must be 'id' or 'name'")
-
-
+            
+            
             response =  self.__request__(method="GET", url_end=url_end, exception_message="Failed to search DataStore in Saturn")
             response_data = response.json().get("data", {})
-
+            
             return response_data
-
+        
         except Exception as e:
             raise Exception("Error searching DataStore in Saturn: " + str(e))
-
-    def updateRecordInDataStore(self, datastore_id: str, record_id: str, new_value: str):
-
-        try:
-            new_value = eval(new_value)
-            if not isinstance(new_value, dict) and not isinstance(new_value, list):
-                raise Exception("Record must be a dictionary/list/json object")
-        except:
-            raise Exception("Record must be a dictionary/list/json object")
-
-        response =  self.__request__(method="PUT", url_end=f"/dataStorage/record/{record_id}?datastoreId={datastore_id}", exception_message="Failed to update record in DataStore in Saturn", json_data=new_value)
-
-        success = response.json().get("success", False)
-
-        if not success:
-            message = response.json().get("message", "Unknown error")
-            raise Exception(message)
-
-        return success
         
-    def download_File(self, file_id: str, file_path: str):
-        headers = {
-            "Authorization": f"Bearer {self.api_key}"
-        }
+        
 
-        url=f"{self.base_url}/files/download/{file_id}"
-        with requests.get(url, stream=True, headers=headers) as response:
-            response.raise_for_status()
-            with open(file_path, "wb") as new_file:
-                for chunk in response.iter_content(chunk_size=8192):
-                    new_file.write(chunk)
-
-        return file_path
-
-    def __request__(self, method, url_end, exception_message, data=None, files=None, json_data=None):
+    def __request__(self, method, url_end, exception_message, data=None, files=None):
         headers = {
             "Authorization": f"Bearer {self.api_key}"
         }
 
         if method == "GET":
             response = requests.get(f"{self.base_url}{url_end}", headers=headers)
-
+        
         elif method == "POST":
-            response = requests.post(f"{self.base_url}{url_end}", headers=headers, data=data, files=files, json=json_data)
-
-        elif method == "PUT":
-            response = requests.put(f"{self.base_url}{url_end}", headers=headers, data=data, files=files, json=json_data)
+            response = requests.post(f"{self.base_url}{url_end}", headers=headers, data=data, files=files)
 
         if response.status_code != 200:
             raise Exception(f"{exception_message}: " + response.text)
-
+        
         return response
 
     def __does_file_exists__(self, file_id):
@@ -266,7 +232,11 @@ class SaturnClient:
 
             response_data = response.json().get("data")
             robots = response_data[0].get("bot", [])
-            robot_list.extend(robots)
+            for robot in robots:
+                robot_data = robot.copy()
+                robot_data["project_id"] = project["id"]
+                robot_data["project_name"] = project.get("name", "")
+                robot_list.append(robot_data)
 
         return robot_list
     
@@ -285,3 +255,4 @@ class SaturnClient:
 
     def __is_running__(self, robot):
         return robot.get("running") == True
+    
