@@ -43,6 +43,10 @@ SetVar = SetVar  # type: ignore
 
 
 module = GetParams("module") # type: ignore
+timeout_opcional = GetParams("timeout_opcional") # type: ignore
+
+if "mod_SaturnClient" in globals():
+    mod_SaturnClient.timeout_opcional = timeout_opcional
 
 try:
     if module == "connect":
@@ -52,7 +56,8 @@ try:
         try:
             mod_SaturnClient = SaturnClient(
                 api_key=apikey,
-                base_url="https://studio.rocketbot.com/api"
+                base_url="https://studio.rocketbot.com/api",
+                timeout_opcional=timeout_opcional
             )
         
             SetVar(result, mod_SaturnClient.connect())

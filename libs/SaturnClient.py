@@ -1,9 +1,41 @@
+import math
 import requests
 
+
+DEFAULT_CONNECT_TIMEOUT = 30
+DEFAULT_READ_TIMEOUT = 300
+GET_READ_TIMEOUT = 60
+
+def request(method, url, timeout=None, **kwargs):
+    if timeout in (None, ""):
+        timeout = (DEFAULT_CONNECT_TIMEOUT,
+                   GET_READ_TIMEOUT if method.upper() == "GET" else DEFAULT_READ_TIMEOUT)
+    else:
+        message = "El timeout debe ser un número finito mayor que 0 segundos."
+        try:
+            values = timeout if isinstance(timeout, (tuple, list)) else (timeout, timeout)
+            if len(values) != 2:
+                raise ValueError
+            timeout = tuple(float(value) for value in values)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError(message)
+        if not all(math.isfinite(value) and value > 0 for value in timeout):
+            raise ValueError(message)
+
+    try:
+        return requests.request(method, url, timeout=timeout, **kwargs)
+    except requests.exceptions.ConnectTimeout:
+        raise Exception(f"Could not connect within {timeout[0]:g} seconds.")
+    except requests.exceptions.ReadTimeout:
+        raise Exception(f"Server did not respond within {timeout[1]:g} seconds.")
+    except requests.exceptions.ConnectionError as error:
+        raise Exception(f"Connection error: {error}")
+
 class SaturnClient:
-    def __init__(self, api_key: str, base_url: str):
+    def __init__(self, api_key: str, base_url: str, timeout_opcional=None):
         self.api_key = api_key
         self.base_url = base_url
+        self.timeout_opcional = timeout_opcional
 
     def connect(self):
         
@@ -216,7 +248,8 @@ class SaturnClient:
         }
 
         url=f"{self.base_url}/files/download/{file_id}"
-        with requests.get(url, stream=True, headers=headers) as response:
+        with request('GET', url, timeout=self.timeout_opcional,
+                     stream=True, headers=headers) as response:
             response.raise_for_status()
             with open(file_path, "wb") as new_file:
                 for chunk in response.iter_content(chunk_size=8192):
@@ -230,13 +263,18 @@ class SaturnClient:
         }
 
         if method == "GET":
-            response = requests.get(f"{self.base_url}{url_end}", headers=headers)
+            response = request('GET', f"{self.base_url}{url_end}",
+                               timeout=self.timeout_opcional, headers=headers)
 
         elif method == "POST":
-            response = requests.post(f"{self.base_url}{url_end}", headers=headers, data=data, files=files, json=json_data)
+            response = request('POST', f"{self.base_url}{url_end}",
+                               timeout=self.timeout_opcional,
+                               headers=headers, data=data, files=files, json=json_data)
 
         elif method == "PUT":
-            response = requests.put(f"{self.base_url}{url_end}", headers=headers, data=data, files=files, json=json_data)
+            response = request('PUT', f"{self.base_url}{url_end}",
+                               timeout=self.timeout_opcional,
+                               headers=headers, data=data, files=files, json=json_data)
 
         if response.status_code != 200:
             raise Exception(f"{exception_message}: " + response.text)
